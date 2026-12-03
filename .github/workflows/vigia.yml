@@ -4,7 +4,7 @@
 name: vigia
 on:
   schedule:
-    - cron: "*/15 * * * *"
+    - cron: "7,22,37,52 * * * *"  # minutos quebrados: o GitHub atrasa ou pula os agendamentos na hora cheia
   workflow_dispatch:
 permissions:
   contents: write
