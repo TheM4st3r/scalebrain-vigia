@@ -1,0 +1,41 @@
+# Vigia do ScaleBrain: a cada 15 minutos confere, de fora do Railway, se o central responde, se o banco está de pé e se o disco
+# dos arquivos passou de 85%. Falhou: a execução fica vermelha e o GitHub manda e-mail a quem cuida do repositório.
+# Não guarda segredo nenhum: só lê a página pública de saúde.
+name: vigia
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  saude:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: central, banco e disco
+        run: |
+          for i in 1 2 3; do
+            code=$(curl -s -o r.json -w '%{http_code}' --max-time 20 https://app.scalebrain.com.br/saude || echo 000)
+            if [ "$code" = "200" ] && jq -e '.banco == true' r.json >/dev/null; then
+              uso=$(jq -r '.disco.uso_pct // 0' r.json); echo "ok: $(cat r.json)"
+              if [ "$uso" -ge 85 ]; then echo "::error::o disco dos arquivos do central está em ${uso}%"; exit 1; fi
+              exit 0
+            fi
+            echo "tentativa $i: HTTP $code $(cat r.json 2>/dev/null | head -c 200)"; sleep 30
+          done
+          echo "::error::o central não respondeu bem em 3 tentativas (HTTP $code)"; exit 1
+  # O GitHub desliga agendas de repositório sem atividade por 60 dias: uma marca por mês mantém o vigia ligado.
+  manter-ligado:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: marca do mês
+        run: |
+          m=$(date -u +%Y-%m)
+          if [ "$(cat vivo.txt 2>/dev/null)" != "$m" ]; then
+            echo "$m" > vivo.txt; git config user.name vigia; git config user.email vigia@users.noreply.github.com
+            git add vivo.txt && git commit -m "vigia: ligado em $m" && git push
+          fi
